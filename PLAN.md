@@ -91,7 +91,15 @@ smoke; the local adapter is absent from the packaged app. An isolated release
 preparation using npm 12.0.2 also succeeds, including its real lock-only refresh
 with the local dependency. That probe changes only its temporary copy; this
 repository's Desktop version and published Shell pin stay 0.4.1 and 0.9.1.
-Fresh cold review and native Windows CI follow before the PR is marked ready.
+Fresh cold review found no issues. On `fb792ed`, Linux CI passed all 353 tests
+and both packages; Windows passed both package checks (including crash-tree
+ownership), the zero-finding audit, and signatures. Its only failure was a new
+test assuming Linux's `ENOTDIR` result for a descendant of a file; Windows
+treats that path as missing under forced removal. The test now compares the
+adapter with the native filesystem on each host, and a separate injected-error
+case verifies unchanged error forwarding and exactly one callback on every OS.
+No adapter or product code changes are needed. Native CI is rerun before the
+PR is marked ready.
 
 ## Patch release 0.4.1 — authorized 2026-09-09
 

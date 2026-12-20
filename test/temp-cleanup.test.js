@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 const require = createRequire(import.meta.url);
 const temp = require("temp").track();
@@ -55,7 +56,7 @@ test("synchronous temp cleanup tolerates missing files and leaves junction/symli
   assert.equal(readFileSync(keep, "utf8"), "keep outside the removed tree");
 });
 
-test("cleanup treats missing glob-shaped paths literally and propagates errors once", async (t) => {
+test("cleanup treats missing glob-shaped paths literally and preserves native path behavior", async (t) => {
   const { root: directory } = fixture(t);
   const survivor = path.join(directory, "keep-a.txt");
   writeFileSync(survivor, "keep");
@@ -63,15 +64,47 @@ test("cleanup treats missing glob-shaped paths literally and propagates errors o
   cleanup.sync(path.join(directory, "keep-{a,b}.txt"));
   assert.equal(readFileSync(survivor, "utf8"), "keep");
 
+  // Windows treats a descendant of a file as missing; Linux reports ENOTDIR.
+  // The adapter must preserve Node's behavior on the host filesystem.
+  const target = path.join(survivor, "child");
+  const nativeOptions = { recursive: true, force: true, maxRetries: 0 };
+  const nativeError = await new Promise((resolve) => rm(target, nativeOptions, resolve));
+  const error = await new Promise((resolve) => cleanup(target, { maxBusyTries: 0 }, resolve));
+  assert.equal(error?.code, nativeError?.code);
+  let nativeSyncError;
+  try { rmSync(target, nativeOptions); } catch (error) { nativeSyncError = error; }
+  if (nativeSyncError) {
+    assert.throws(() => cleanup.sync(target, { maxBusyTries: 0 }), { code: nativeSyncError.code });
+  } else {
+    assert.doesNotThrow(() => cleanup.sync(target, { maxBusyTries: 0 }));
+  }
+  assert.throws(() => cleanup.sync(survivor, { glob: true }), /supports only maxBusyTries/);
+  assert.equal(existsSync(survivor), true);
+});
+
+test("cleanup forwards filesystem failures unchanged through both legacy APIs", async () => {
+  // Inject a filesystem failure so this contract does not depend on OS error
+  // mapping or whether the runner can bypass file permissions.
+  const failure = Object.assign(new Error("fixture filesystem failure"), { code: "EACCES" });
+  const module = { exports: {} };
+  runInNewContext(readFileSync(new URL("../tools/temp-cleanup/index.cjs", import.meta.url), "utf8"), {
+    module,
+    require(name) {
+      assert.equal(name, "node:fs");
+      return {
+        rm(_target, _options, callback) { queueMicrotask(() => callback(failure)); },
+        rmSync() { throw failure; },
+      };
+    },
+  });
+  const failingCleanup = module.exports;
   let callbacks = 0;
-  const error = await new Promise((resolve) => cleanup(path.join(survivor, "child"), { maxBusyTries: 0 }, (error) => {
+  const error = await new Promise((resolve) => failingCleanup("fixture", { maxBusyTries: 0 }, (error) => {
     callbacks += 1;
     resolve(error);
   }));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(callbacks, 1);
-  assert.equal(error?.code, "ENOTDIR");
-  assert.throws(() => cleanup.sync(path.join(survivor, "child"), { maxBusyTries: 0 }), { code: "ENOTDIR" });
-  assert.throws(() => cleanup.sync(survivor, { glob: true }), /supports only maxBusyTries/);
-  assert.equal(existsSync(survivor), true);
+  assert.equal(error, failure);
+  assert.throws(() => failingCleanup.sync("fixture", { maxBusyTries: 0 }), (error) => error === failure);
 });
