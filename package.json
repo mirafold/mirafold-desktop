@@ -15,7 +15,7 @@
   "type": "module",
   "main": "src/main.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "packageManager": "npm@12.0.2",
   "scripts": {
@@ -26,17 +26,30 @@
     "release:rehearse": "node scripts/release-rehearsal.mjs",
     "update:probe:linux": "node scripts/linux-update-probe.mjs",
     "test": "node --test \"test/*.test.js\"",
+    "test:shell-candidate": "node scripts/check-shell-candidate.mjs",
     "pack": "electron-builder --dir",
     "dist:linux": "electron-builder --linux",
     "dist:win": "electron-builder --win"
   },
   "dependencies": {
-    "electron-updater": "6.8.9",
+    "electron-updater": "6.8.11",
     "mirafold": "0.9.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@noble/hashes": "2.4.0",
-    "electron": "43.4.0",
-    "electron-builder": "26.15.3"
+    "electron": "43.10.1",
+    "electron-builder": "26.18.0",
+    "rimraf": "file:tools/temp-cleanup",
+    "ws": "8.23.4"
+  },
+  "overrides": {
+    "@electron/asar": "4.3.4",
+    "minimatch@>=7 <11.0.8": "11.0.19",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "tar": "8.1.10",
+    "temp@0.9.4": {
+      "rimraf": "$rimraf"
+    }
   }
 }

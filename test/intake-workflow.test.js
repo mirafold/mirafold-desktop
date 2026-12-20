@@ -25,6 +25,10 @@ const sharedSource = readFileSync(
   new URL("../scripts/shared.mjs", import.meta.url),
   "utf8",
 );
+const cleanupSupportSource = readFileSync(
+  new URL("../scripts/temp-cleanup-support.mjs", import.meta.url),
+  "utf8",
+);
 const coordinatorSource = readFileSync(
   new URL("../scripts/release-coordinator.mjs", import.meta.url),
   "utf8",
@@ -169,8 +173,9 @@ test("the intake policy implementation loads no third-party code", () => {
       .map((match) => match[1])
       .filter((specifier) => !specifier.startsWith("node:"));
   assert.deepEqual(nonNodeImports(intakeSource), ["./prepare-shell-release.mjs", "./shared.mjs"]);
-  assert.deepEqual(nonNodeImports(preparationSource), ["./shared.mjs"]);
+  assert.deepEqual(nonNodeImports(preparationSource), ["./shared.mjs", "./temp-cleanup-support.mjs"]);
   assert.deepEqual(nonNodeImports(sharedSource), [], "scripts/shared.mjs must stay standard-library only");
+  assert.deepEqual(nonNodeImports(cleanupSupportSource), [], "cleanup staging must stay standard-library only");
 });
 
 test("native Linux and Windows builds consume, test, smoke, and retain one reviewed candidate", () => {

@@ -11,6 +11,8 @@ import {
   nextPatchVersion,
   prepareShellRelease,
 } from "../scripts/prepare-shell-release.mjs";
+import { stageTempCleanup } from "../scripts/temp-cleanup-support.mjs";
+import { fileURLToPath } from "node:url";
 
 const OLD_SHELL = "0.3.6";
 const TARGET_SHELL = "0.3.7";
@@ -212,6 +214,34 @@ test("one Shell update changes the exact pin, its closure, and one Desktop patch
   assert.equal(noOp.changed, false);
   assert.equal(noOp.desktopVersion, "1.2.4");
   assert.deepEqual(readPair(root), beforeNoOp, "idempotent rerun must not rewrite either file");
+});
+
+test("release preparation carries the local cleanup dependency into its isolated lock refresh", async (t) => {
+  const root = fixture(t);
+  const metadata = readJson(root, "package.json");
+  metadata.devDependencies = { rimraf: "file:tools/temp-cleanup" };
+  metadata.overrides = { "temp@0.9.4": { rimraf: "$rimraf" } };
+  const lock = readJson(root, "package-lock.json");
+  lock.packages[""].devDependencies = { ...metadata.devDependencies };
+  writeFileSync(path.join(root, "package.json"), jsonText(metadata));
+  writeFileSync(path.join(root, "package-lock.json"), jsonText(lock));
+  stageTempCleanup(fileURLToPath(new URL("../", import.meta.url)), root, metadata);
+  let refreshed = false;
+  await prepareShellRelease({
+    root, observedVersion: TARGET_SHELL, npmVersion: REQUIRED_NPM_VERSION,
+    queryLatest: querySequence(TARGET_EVIDENCE, TARGET_EVIDENCE),
+    refreshLock: async (options) => {
+      for (const name of ["package.json", "index.cjs"]) {
+        const relative = path.join("tools", "temp-cleanup", name);
+        assert.deepEqual(readFileSync(path.join(options.directory, relative)), readFileSync(path.join(root, relative)));
+      }
+      refreshed = true;
+      await targetRefresh()(options);
+    },
+  });
+  assert.equal(refreshed, true);
+  assert.deepEqual(readJson(root, "package.json").devDependencies, metadata.devDependencies);
+  assert.deepEqual(readJson(root, "package.json").overrides, metadata.overrides);
 });
 
 test("a stale observed version is refused before lock generation", async (t) => {

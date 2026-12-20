@@ -233,7 +233,8 @@ Tests:
 npm test
 ```
 
-Node's built-in runner, no test dependencies. They pin process teardown across
+Node's built-in runner, with development-only `ws` and MCP SDK protocol clients.
+The tests pin process teardown across
 separate pseudo-terminal groups, the asynchronous quit gate, non-destructive
 platform-installer failures, `PATH` recovery, navigation rules, and the
 window's actual security wiring (that the real window consults those rules on

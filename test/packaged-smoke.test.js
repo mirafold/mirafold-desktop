@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -50,6 +51,8 @@ function mcpSmokeText(overrides = {}) {
     renderIdValid: true,
     rendererStopped: true,
     daemonTreeStopped: true,
+    ptyCommandPassed: true,
+    watcherChangeObserved: true,
     probeRunAsNode: null,
     daemonRunAsNode: null,
     agentRunAsNode: null,
@@ -199,6 +202,8 @@ test("the packaged MCP smoke requires the real initialize/list/call and isolated
   assert.doesNotMatch(calls[0].args[1], /where\.exe/);
   assert.equal(calls[0].options.env.ELECTRON_RUN_AS_NODE, "1");
   assert.equal(calls[0].options.env.MIRAFOLD_PROBE_PROJECT, calls[0].options.cwd);
+  assert.equal(calls[0].options.env.MIRAFOLD_PROBE_CLIENT_MODULE, path.join(ROOT, "scripts", "smoke-clients.cjs"));
+  assert.doesNotMatch(calls[0].args[1], /requireApp\("(?:ws|@modelcontextprotocol\/sdk)/);
   assert.equal(calls[0].options.timeout, 480_000);
   assert.equal(report.initialized, true);
   assert.equal(report.adapterEnvPresent, true);
@@ -212,6 +217,33 @@ test("the packaged MCP smoke requires the real initialize/list/call and isolated
   assert.equal(report.daemonRunAsNode, null);
   assert.equal(report.agentRunAsNode, null);
   assert.equal(report.ordinaryChildRunAsNode, null);
+});
+
+test("smoke clients load outside an app that has no usable test-client dependencies", (t) => {
+  const { app } = fixture(t);
+  for (const name of ["ws", "@modelcontextprotocol/sdk"]) {
+    const directory = path.join(app, "node_modules", name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, "package.json"), jsonText({ name, version: "0.0.0", main: "index.js" }));
+    writeFileSync(path.join(directory, "index.js"), 'throw new Error("packaged application dependency was used as a test client");');
+  }
+  const output = execFileSync(process.execPath, ["--eval", `
+    const { WebSocket, Client, StdioClientTransport } = require(process.argv[1]);
+    if (typeof WebSocket !== "function" || typeof Client !== "function" || typeof StdioClientTransport !== "function") throw new Error("missing test clients");
+    process.stdout.write("external clients loaded");
+  `, path.join(ROOT, "scripts", "smoke-clients.cjs")], { cwd: app, encoding: "utf8", timeout: 15_000 });
+  assert.equal(output, "external clients loaded");
+});
+
+test("packaged smoke requires successful native operations, not just wrapper imports", (t) => {
+  const { root, app } = fixture(t);
+  for (const field of ["ptyCommandPassed", "watcherChangeObserved"]) {
+    assert.throws(() => runPackagedMcpProbe({
+      executable: process.execPath, appDirectory: app, platform: "linux", temporaryDirectory: root,
+      spawn: () => ({ error: null, signal: null, status: 0, stderr: LINUX_DESKTOP_WARNING,
+        stdout: mcpSmokeText({ [field]: false }) }),
+    }), /packaged (?:PTY command|native watcher) was not verified/);
+  }
 });
 
 test("Linux packaged smoke requires only the fixed unactivated-Desktop warning", (t) => {

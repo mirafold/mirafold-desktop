@@ -60,23 +60,43 @@ jobs:
           test "$(npm --version)" = "12.0.2"
 
       - name: Verify dependencies and run tests
+        id: install
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --audit=false --fund=false \
             --registry=https://registry.npmjs.org
           npm ls --all
-          npm audit --audit-level=moderate
-          npm audit signatures --include-attestations
-          npm test
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+      - name: Verify registry signatures
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm audit signatures --include-attestations
+      - name: Run tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
 
       # A copied node.exe is close to ELECTRON_RUN_AS_NODE, but it is not the
       # packaged Electron runtime. The 2026-08-25 production intake proved that
       # distinction when the copied-Node Job test passed and Mirafold.exe still
       # hung during clean shutdown. Keep the real Windows package lifecycle in
       # pull-request CI so that failure cannot reach the scheduled workflow.
-      - name: Build and smoke-check the real Windows package
-        if: matrix.name == 'windows'
+      - name: Build and smoke-check the real package
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           set -euo pipefail
-          node node_modules/electron-builder/cli.js --win --dir --publish never
-          node scripts/packaged-smoke.mjs windows dist
+          node node_modules/electron-builder/cli.js --${{ matrix.name == 'windows' && 'win' || 'linux' }} --dir --publish never
+          node scripts/packaged-smoke.mjs ${{ matrix.name }} dist
+
+      # Compatibility with the already-merged Shell maintenance artifact.
+      # This is a fixed reviewed commit, not a floating branch or PR input.
+      # It neither changes the committed npm pin nor publishes a package.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        with:
+          repository: mirafold/mirafold
+          ref: c2d292a5e48224cbbe4a3548f43254bc161546d2
+          path: .shell-candidate
+          persist-credentials: false
+      - name: Package and smoke-check the merged Shell candidate
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:shell-candidate -- ${{ matrix.name }} --source .shell-candidate
