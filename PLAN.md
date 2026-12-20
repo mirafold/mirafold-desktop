@@ -43,17 +43,29 @@ Changes in this branch:
   filename families, consume an unmodified npm archive, and never publish.
   The committed Shell pin remains 0.9.1 and Desktop remains 0.4.1.
 
-**Open security blocker:** the updated full npm audit still reports eight
-moderate affected-package entries, all from
+**Installer-tool advisory resolved locally:** the first dependency refresh
+left eight moderate affected-package entries, all from
 [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)
 in `electron-builder` → `app-builder-lib` → peer
 `electron-builder-squirrel-windows` → `electron-winstaller` → `temp@0.9.4`
 → `rimraf@2.6.3` → `glob@7.2.3`. Our Windows target is NSIS, not Squirrel;
 the vulnerable chain is development-only. The latest published `temp` still
 requires rimraf's removed callable/callback API; blindly overriding glob or
-rimraf with current majors would break that consumer. This is unresolved,
-not an accepted risk or an audit exception. Keep the moderate-level audit
-blocking merge/release until a compatible tooling change removes the chain.
+rimraf with current majors would break that consumer. The follow-up replaces
+only `temp@0.9.4`'s rimraf dependency with the private first-party
+`@mirafold/temp-cleanup` adapter in `tools/temp-cleanup`. Node's built-in
+`fs.rm` and `fs.rmSync` perform literal-path removal with Windows retries;
+the adapter preserves temp's callback and synchronous call shapes. No file
+pattern is expanded. The direct development dependency is named `rimraf` and
+the scoped override references `$rimraf`, so npm resolves one local package
+from the project root. There are no external dependencies or install scripts;
+the cost is two small source files and compatibility tests. The adapter is
+development-only and absent from the packaged application. Isolated release
+lock refreshes and candidate installations copy its two required source files.
+The installed dependency tree is valid and the full audit now reports zero
+findings. Tests cover the real temp API, missing paths, literal glob-shaped
+names, callback errors, and symlink/junction targets outside the removed tree.
+The moderate-level audit remains mandatory with no exceptions or suppression.
 Independent CI tests continue after an audit failure to collect package
 evidence; no failed audit is ignored or converted to success.
 
@@ -68,8 +80,18 @@ regression tests pass for npm 10/12 archive-report formats and wrong-package/
 wrong-archive rejection; the complete build-from-source candidate path also
 passes locally. Independent cold review found and closed the candidate identity
 gap and two dependency-documentation inaccuracies, with no remaining code
-findings. Native Windows CI remains required. The unresolved audit finding is
-still a blocker even if functional checks pass.
+findings. On `d5af4f0`, native CI subsequently passed 348 Linux tests (one
+platform skip) and 281 Windows tests (68 platform skips), plus both published-pin
+and merged-candidate package smokes on both systems. Only the recorded audit
+chain failed that run. The cleanup-adapter follow-up passes a clean `npm ci`,
+`npm ls --all`, the full zero-finding audit, 360 registry signatures and 75
+attestations, and 353 local tests with one Windows-only skip. The published-pin
+and merged-candidate Linux packages both pass native PTY/watcher/MCP/shutdown
+smoke; the local adapter is absent from the packaged app. An isolated release
+preparation using npm 12.0.2 also succeeds, including its real lock-only refresh
+with the local dependency. That probe changes only its temporary copy; this
+repository's Desktop version and published Shell pin stay 0.4.1 and 0.9.1.
+Fresh cold review and native Windows CI follow before the PR is marked ready.
 
 ## Patch release 0.4.1 — authorized 2026-09-09
 

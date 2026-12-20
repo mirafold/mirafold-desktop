@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packagedPaths, verifyPackagedPaths } from "./packaged-smoke.mjs";
+import { stageTempCleanup } from "./temp-cleanup-support.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -79,6 +80,7 @@ export function checkShellCandidate([platform, input, source]) {
     for (const name of ["src", "build", "package.json", "package-lock.json", "electron-builder.yml"]) {
       cpSync(path.join(ROOT, name), path.join(desktop, name), { recursive: true, filter: copyAllowed });
     }
+    stageTempCleanup(ROOT, desktop, JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")));
     npm(["install", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", tarball], desktop);
     const metadata = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
     const shellMetadata = JSON.parse(readFileSync(path.join(desktop, "node_modules", "mirafold", "package.json"), "utf8"));

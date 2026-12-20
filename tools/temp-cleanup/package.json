@@ -1,0 +1,11 @@
+{
+  "name": "@mirafold/temp-cleanup",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Literal-path cleanup adapter for temp 0.9.4's legacy rimraf API",
+  "license": "MIT",
+  "main": "index.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
