@@ -52,12 +52,16 @@ destroys that and creates a second thing to keep in sync.
 
 ## Dependencies
 
-Five direct packages, each exact: runtime `mirafold` and `electron-updater`;
-development `electron`, `electron-builder`, and `@noble/hashes`.
-`@noble/hashes` is the same already-installed version electron-builder uses;
-the read-only release gate imports it directly to reproduce builder blockmap
-digests, while it is absent from the packaged application. Every direct package
-carries a real justification.
+Seven direct packages, each exact: runtime `mirafold` and `electron-updater`;
+development `electron`, `electron-builder`, `@noble/hashes`, `ws`, and
+`@modelcontextprotocol/sdk`. The last two are test clients for WebSocket and
+render-tool protocol checks; they resolve from the test installation and are
+not added to the packaged app. Do not borrow Shell's transitive dependencies.
+The read-only release gate imports `@noble/hashes@2.4.0` directly to reproduce
+builder blockmap digests. Builder 26.18.0 also installs its own 1.8.2 copy;
+the functional blockmap checks establish compatibility across those versions.
+The direct development dependency is absent from the packaged application.
+Every direct package carries a real justification.
 
 A new dependency must earn its place. Prefer writing a small thing ourselves
 when it's a sliver of convenience with no security-sensitive surface —

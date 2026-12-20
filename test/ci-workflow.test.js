@@ -31,7 +31,7 @@ test("both CI platforms use the exact toolchain and verify dependencies before t
   const list = workflow.indexOf("npm ls --all");
   const audit = workflow.indexOf("npm audit --audit-level=moderate");
   const signatures = workflow.indexOf("npm audit signatures --include-attestations");
-  const tests = workflow.indexOf("\n          npm test\n");
+  const tests = workflow.indexOf("run: npm test\n");
   assert.ok(installTool !== -1 && installTool < installTree);
   assert.ok(installTree < list && list < audit && audit < signatures && signatures < tests);
   assert.match(workflow, /test "\$\(npm --version\)" = "12\.0\.2"/);
@@ -40,14 +40,13 @@ test("both CI platforms use the exact toolchain and verify dependencies before t
   assert.doesNotMatch(workflow, /\bnpx\b/);
 });
 
-test("Windows pull-request CI builds and smokes the real packaged Electron runtime", () => {
-  assert.match(
-    workflow,
-    /name: Build and smoke-check the real Windows package\s*\n\s*if: matrix\.name == 'windows'/,
-  );
-  assert.match(
-    workflow,
-    /node node_modules\/electron-builder\/cli\.js --win --dir --publish never/,
-  );
-  assert.match(workflow, /node scripts\/packaged-smoke\.mjs windows dist/);
+test("both native runners smoke the published pin and a fixed merged Shell candidate", () => {
+  assert.match(workflow, /name: Build and smoke-check the real package/);
+  assert.match(workflow, /electron-builder\/cli\.js --\$\{\{ matrix\.name == 'windows' && 'win' \|\| 'linux' \}\} --dir --publish never/);
+  assert.match(workflow, /node scripts\/packaged-smoke\.mjs \$\{\{ matrix\.name \}\} dist/);
+  assert.match(workflow, /repository: mirafold\/mirafold\s+ref: [0-9a-f]{40}\s+path: \.shell-candidate\s+persist-credentials: false/);
+  assert.match(workflow, /npm run test:shell-candidate -- \$\{\{ matrix\.name \}\} --source \.shell-candidate/);
+  // Independent checks continue after an audit finding, but the finding must
+  // still fail the job and block merging/releasing.
+  assert.doesNotMatch(workflow, /continue-on-error|audit-level=(?:high|critical)/);
 });
