@@ -90,7 +90,6 @@ const MCP_CHILD_PROBE = String.raw`
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createRequire } = require("node:module");
 const { pathToFileURL } = require("node:url");
 
 const app = process.env.MIRAFOLD_PACKAGED_APP;
@@ -299,15 +298,12 @@ function verifyBootstrapAmbient() {
   invariant(process.env.ELECTRON_RUN_AS_NODE === "1", "packaged MCP probe did not enter Electron Node mode");
   delete process.env.ELECTRON_RUN_AS_NODE;
 
-  const requireApp = createRequire(path.join(app, "package.json"));
   const daemonModule = path.join(app, "src", "daemon.js");
   invariant(fs.statSync(daemonModule).isFile(), "packaged Desktop daemon module is missing");
   const imported = await import(pathToFileURL(daemonModule).href);
   invariant(typeof imported.Daemon === "function", "packaged Desktop daemon class is missing");
-  const WsModule = requireApp("ws");
-  const WebSocket = WsModule.WebSocket || WsModule;
-  const { Client } = requireApp("@modelcontextprotocol/sdk/client/index.js");
-  const { StdioClientTransport } = requireApp("@modelcontextprotocol/sdk/client/stdio.js");
+  const { WebSocket, Client, StdioClientTransport } = require(process.env.MIRAFOLD_PROBE_CLIENT_MODULE);
+  delete process.env.MIRAFOLD_PROBE_CLIENT_MODULE;
 
   const agentEnvReport = path.join(project, "gemini-agent-environment.txt");
   const fakeGemini = prepareFakeGemini();
@@ -434,6 +430,39 @@ function verifyBootstrapAmbient() {
     const agentRunAsNode = agentEnvironment === "present" ? "present" : null;
     invariant(agentRunAsNode === null, "packaged Gemini agent inherited Electron Node mode");
 
+    // Drive the same wire requests as the terminal and file tree. Loading the
+    // native wrappers alone does not prove that their packaged binaries work.
+    await waitFor(() => messages.find((message) => message.type === "turn_end"), "fake Gemini turn end");
+    const bangId = "packaged-native-pty";
+    socket.send(JSON.stringify({ type: "bang", id: bangId, command: "echo MIRAFOLD_PACKAGED_PTY_OK", silent: true }));
+    const bangEnd = await waitFor(() => messages.find((message) => message.type === "bang_end" && message.id === bangId),
+      "packaged PTY command completion");
+    const bangOutput = messages.filter((message) => message.type === "bang_output" && message.id === bangId)
+      .map((message) => message.data).join("");
+    invariant(bangEnd.exitCode === 0 && bangOutput.includes("MIRAFOLD_PACKAGED_PTY_OK"),
+      "packaged PTY command did not return its expected output");
+
+    socket.send(JSON.stringify({ type: "fs_listdir", id: "packaged-tree-before", path: "" }));
+    const before = await waitFor(() => messages.find((message) => message.type === "fs_dir" && message.id === "packaged-tree-before"),
+      "packaged file-tree listing");
+    invariant(Array.isArray(before.entries), "packaged file-tree listing failed");
+    const changedFile = "packaged-watcher-check.txt";
+    const messageOffset = messages.length;
+    fs.writeFileSync(path.join(project, changedFile), "written outside the daemon\n");
+    // A resubscription can report an omitted/truncated path hint. Like the
+    // Files panel, refresh the listing on that notification and verify disk.
+    await waitFor(() => messages.slice(messageOffset).find((message) => message.type === "fs_changed"
+      && message.reason !== "status"
+      && (!message.paths || message.truncated || message.paths.includes(changedFile))),
+    "packaged native watcher external change").catch((error) => {
+        const diagnostics = messages.filter((message) => ["fs_changed", "notice"].includes(message.type));
+        throw new Error(safeError(error) + "\nwatcher messages: " + safeError(JSON.stringify(diagnostics)));
+      });
+    socket.send(JSON.stringify({ type: "fs_listdir", id: "packaged-tree-after", path: "" }));
+    const after = await waitFor(() => messages.find((message) => message.type === "fs_dir" && message.id === "packaged-tree-after"),
+      "packaged file-tree refresh");
+    invariant(after.entries?.some((entry) => entry.name === changedFile), "packaged file tree omitted the external change");
+
     socket.close();
     socket = null;
     const stopped = await daemon.stop();
@@ -450,6 +479,8 @@ function verifyBootstrapAmbient() {
       renderIdValid: true,
       rendererStopped: true,
       daemonTreeStopped: true,
+      ptyCommandPassed: true,
+      watcherChangeObserved: true,
       probeRunAsNode: process.env.ELECTRON_RUN_AS_NODE ?? null,
       daemonRunAsNode: ambient.daemonRunAsNode,
       agentRunAsNode,
@@ -864,7 +895,10 @@ export function runPackagedMcpProbe({
     const result = spawn(executable, ["--eval", MCP_CHILD_PROBE], {
       cwd: project,
       encoding: "utf8",
-      env: minimalEnvironment(appDirectory, { MIRAFOLD_PROBE_PROJECT: project }),
+      env: minimalEnvironment(appDirectory, {
+        MIRAFOLD_PROBE_PROJECT: project,
+        MIRAFOLD_PROBE_CLIENT_MODULE: path.join(ROOT, "scripts", "smoke-clients.cjs"),
+      }),
       maxBuffer: 4 * 1024 * 1024,
       shell: false,
       timeout: MCP_PROBE_TIMEOUT_MS,
@@ -893,6 +927,8 @@ export function runPackagedMcpProbe({
     invariant(report.renderIdValid === true, "packaged render_card ID is invalid");
     invariant(report.rendererStopped === true, "packaged render-MCP process remained");
     invariant(report.daemonTreeStopped === true, "packaged MCP probe daemon tree remained");
+    invariant(report.ptyCommandPassed === true, "packaged PTY command was not verified");
+    invariant(report.watcherChangeObserved === true, "packaged native watcher was not verified");
     invariant(report.probeRunAsNode === null, "packaged MCP child mode leaked into its parent");
     invariant(report.daemonRunAsNode === null, "packaged daemon ambient environment kept Electron Node mode");
     invariant(report.agentRunAsNode === null, "packaged Gemini agent inherited Electron Node mode");

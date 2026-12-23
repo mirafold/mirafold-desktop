@@ -42,13 +42,20 @@ test("electron-builder excludes every dotenv filename family from artifacts", ()
 });
 
 test("the updater protocol implementation is an exact runtime dependency", () => {
-  assert.equal(packageMetadata.dependencies?.["electron-updater"], "6.8.9");
+  assert.equal(packageMetadata.dependencies?.["electron-updater"], "6.8.11");
   assert.equal(packageMetadata.devDependencies?.["electron-updater"], undefined);
 });
 
 test("blockmap verification pins the builder's existing hash implementation for development only", () => {
-  assert.equal(packageMetadata.devDependencies?.["@noble/hashes"], "2.3.0");
+  assert.equal(packageMetadata.devDependencies?.["@noble/hashes"], "2.4.0");
   assert.equal(packageMetadata.dependencies?.["@noble/hashes"], undefined);
+});
+
+test("smoke-test protocol clients are exact development dependencies", () => {
+  for (const name of ["ws", "@modelcontextprotocol/sdk"]) {
+    assert.match(packageMetadata.devDependencies?.[name], /^\d+\.\d+\.\d+$/);
+    assert.equal(packageMetadata.dependencies?.[name], undefined);
+  }
 });
 
 test("packaged update metadata targets only Mirafold's public stable GitHub channel", () => {

@@ -124,11 +124,15 @@ It publishes only while the repository variable `MIRAFOLD_AUTOMATED_RELEASES`
 is exactly `enabled`. It was kept dormant through the first signed APT release
 (0.3.2) and its nonpublishing rehearsals (Path B, below), so routine
 publication could not start before the new repository channel existed and had
-been exercised; the variable was first enabled 2026-08-30. **DPC.8 hold,
-2026-09-07: it is now `disabled`. Keep it disabled until a later normal Desktop
-release carries the reviewed deploy-key writer to `main` and its live behavior
-is verified.** When enabled, the
-scheduler is best-effort (polls can land an hour or more apart), so a Shell
+been exercised. The variable was first enabled 2026-08-30. The 2026-09-07
+DPC.8 hold ended on 2026-09-17, when the reviewed deploy-key writer on
+`main` [published Desktop 0.4.2](https://github.com/mirafold/mirafold-desktop/actions/runs/35173149078).
+Check the current repository variable before relying on automatic publication.
+Only changes on `main` apply to scheduled intake. A green candidate check on
+`next` verifies compatibility but leaves the scheduled workflow on its
+production code.
+
+The scheduler is best-effort (polls can land an hour or more apart), so a Shell
 release that should not wait can be carried immediately with **Actions → Shell
 intake → Run workflow** on `main` — the manual run publishes only because the
 variable is set.
@@ -255,7 +259,14 @@ for the one-time bridge release.
 8. **Close the loop — do not skip**: bring `main` back into `next` so the
    next cycle's release branch does not conflict. Keep `next` closed to new
    merges from the time the release branch is reconstructed until this sync
-   merges; if it advanced, stop and reconcile that staging work explicitly.
+   merges. If staging advanced, reconcile its changes explicitly first.
+   For example, after an automated patch release, run `npm run release:prepare`
+   with the published Shell version in a disposable copy of `next` if the
+   version is still npm latest and staging is one Desktop patch behind.
+   Compare both versions, the registry URL and integrity with `main`, review
+   any other production changes, and preserve staged work in the sync PR.
+   The exact-tree commands below apply only when staging has no intervening
+   changes to preserve.
 
    Do not point the sync branch directly at `origin/main`. Squash/rebase merges
    give equivalent content different ancestry, so that shortcut can expose old

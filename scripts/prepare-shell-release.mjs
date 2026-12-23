@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { canonicalIntegrity, invariant, jsonText, STABLE_VERSION } from "./shared.mjs";
+import { stageTempCleanup } from "./temp-cleanup-support.mjs";
 
 export const PUBLIC_NPM_REGISTRY = "https://registry.npmjs.org";
 export const REQUIRED_NPM_VERSION = "12.0.2";
@@ -405,6 +406,7 @@ export async function prepareShellRelease({
     stagedPackage.dependencies.mirafold = observedVersion;
     writeFileSync(path.join(staging, "package.json"), jsonText(stagedPackage));
     writeFileSync(path.join(staging, "package-lock.json"), originalLockText);
+    stageTempCleanup(root, staging, stagedPackage);
     await refreshLock({ directory: staging, shellVersion: observedVersion });
 
     const afterPackageText = readFileSync(path.join(staging, "package.json"), "utf8");
