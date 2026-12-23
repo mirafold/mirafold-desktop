@@ -4,6 +4,130 @@ Started 2026-08-02. The goal is a download other people can install and run on
 the supported platforms, with the unsigned direct-download boundary stated
 accurately.
 
+## Shell intake readiness — 2026-12-22
+
+Desktop production `23567ca` pins Shell 0.10.0 at Desktop 0.4.2. Staging
+`3842eb1` contains the package-test fixes in PR #97 but predates the version
+sync. Replaying release preparation against npm 0.10.0 reconciled the two
+versions and the Shell registry record while preserving the staging updates.
+The release automation runs on `main`. Keep the distinction between staging
+verification and a production release when planning the next Shell publish.
+
+The production Linux package smoke passed with the published Shell and
+failed to find `ws` with the unmodified archive from Shell `4817519`. The
+staged smoke passed against both of those same packages. The two builds
+share a version number, so candidate checks now compare the browser HTML,
+daemon and render server entry files before launching the package. Source
+checks compare against the build directory, archive checks against the
+installed archive. CI checks out the fixed Shell commit on both platforms.
+
+The production lock with the candidate had 15 npm audit findings. On
+staging the seven affected entries all traced to the build-only `plist`
+dependency ([GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp)).
+The override selects 5.2.2 for affected ranges. It uses the existing
+`xmlbuilder` and a newer `@xmldom/xmldom`, drops `base64-js` and adds no
+runtime dependency. The builder round-trip test exercises its CommonJS
+reader and writer. Both the published-pin and local candidate locks passed
+the moderate-level audit without exceptions. Each CI checkout is checked
+individually after a test mutation showed one could mask the other.
+
+## Security and package-test maintenance — December 2026
+
+Branch `fix/desktop-test-dependencies-2026-12-19` starts at `next` commit
+`ced32ae`. Shell PR #133 is merged at `c2d292a`; deployment remains deferred
+until the maintenance work is ready together on `next`.
+
+Verified starting state: Desktop 0.4.1 pins published Shell 0.9.1. Its package
+smoke imported `ws` and the MCP SDK from the packaged app, borrowing Shell's
+hoisted runtime dependencies. Shell's new bundled JavaScript artifact removes
+those imports from the runtime dependency tree; the old smoke failed with
+`Cannot find module 'ws'`. Runtime Desktop source needs no change for this.
+The baseline npm audit reported 28 affected packages: 2 critical, 8 high,
+18 moderate. These are dependency advisories, not 28 demonstrated exploits.
+
+Changes in this branch:
+
+- Declare exact test clients `ws@8.23.4` and `@modelcontextprotocol/sdk@1.32.3`
+  as development dependencies. The new `scripts/smoke-clients.cjs` resolves
+  them from the test installation. They implement substantial protocols,
+  already existed in the old installed tree, and cost about 159 KB and 4.51 MB
+  unpacked respectively before transitive dependencies. They add no runtime
+  dependency to the packaged Shell candidate. Do not implement these protocols
+  ourselves or rely on accidental hoisting.
+- Update Electron within major 43 to 43.10.1, electron-builder to 26.18.0,
+  electron-updater to 6.8.11, and compatible transitive packages. Override
+  ASAR to 4.3.4, affected minimatch ranges to 11.0.19, affected semver 7 ranges
+  to 7.8.6, and tar to 8.1.10. Node's development minimum is 22.12.0 for ASAR's
+  ESM compatibility. Archive API tests and actual packaging check the overrides.
+- Exercise a real terminal command and external file-tree change in the
+  packaged daemon. A watcher notification may omit its filename hint during
+  resubscription; the smoke follows the protocol and verifies the refreshed
+  listing. Renderer calls, environment isolation, and process cleanup remain
+  mandatory.
+- Add Linux package smoke to ordinary CI and test the fixed merged Shell
+  commit on both native runners through `npm run test:shell-candidate`.
+  Candidate builds use disposable source/install trees, exclude all dotenv
+  filename families, consume an unmodified npm archive, and never publish.
+  The committed Shell pin remains 0.9.1 and Desktop remains 0.4.1.
+
+**Installer-tool advisory resolved locally:** the first dependency refresh
+left eight moderate affected-package entries, all from
+[GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)
+in `electron-builder` → `app-builder-lib` → peer
+`electron-builder-squirrel-windows` → `electron-winstaller` → `temp@0.9.4`
+→ `rimraf@2.6.3` → `glob@7.2.3`. Our Windows target is NSIS, not Squirrel;
+the vulnerable chain is development-only. The latest published `temp` still
+requires rimraf's removed callable/callback API; blindly overriding glob or
+rimraf with current majors would break that consumer. The follow-up replaces
+only `temp@0.9.4`'s rimraf dependency with the private first-party
+`@mirafold/temp-cleanup` adapter in `tools/temp-cleanup`. Node's built-in
+`fs.rm` and `fs.rmSync` perform literal-path removal with Windows retries;
+the adapter preserves temp's callback and synchronous call shapes. No file
+pattern is expanded. The direct development dependency is named `rimraf` and
+the scoped override references `$rimraf`, so npm resolves one local package
+from the project root. There are no external dependencies or install scripts;
+the cost is two small source files and compatibility tests. The adapter is
+development-only and absent from the packaged application. Isolated release
+lock refreshes and candidate installations copy its two required source files.
+The installed dependency tree is valid and the full audit now reports zero
+findings. Tests cover the real temp API, missing paths, literal glob-shaped
+names, callback errors, and symlink/junction targets outside the removed tree.
+The moderate-level audit remains mandatory with no exceptions or suppression.
+Independent CI tests continue after an audit failure to collect package
+evidence; no failed audit is ignored or converted to success.
+
+Validation so far: installed dependency tree is valid; all 368 installed
+packages have verified registry signatures and 75 have verified attestations.
+The final local suite passes 346 tests, with one Windows-only skip. Both Linux
+packages (published Shell 0.9.1 and the unmodified bundled Shell 0.10.0 candidate)
+pass daemon/PTY/watcher/MCP/shutdown smoke outside the checkout. Two initial
+temporary-environment failures (Electron cache permissions and an uncommitted
+validation copy) were resolved before the final run. Two additional candidate
+regression tests pass for npm 10/12 archive-report formats and wrong-package/
+wrong-archive rejection; the complete build-from-source candidate path also
+passes locally. Independent cold review found and closed the candidate identity
+gap and two dependency-documentation inaccuracies, with no remaining code
+findings. On `d5af4f0`, native CI subsequently passed 348 Linux tests (one
+platform skip) and 281 Windows tests (68 platform skips), plus both published-pin
+and merged-candidate package smokes on both systems. Only the recorded audit
+chain failed that run. The cleanup-adapter follow-up passes a clean `npm ci`,
+`npm ls --all`, the full zero-finding audit, 360 registry signatures and 75
+attestations, and 353 local tests with one Windows-only skip. The published-pin
+and merged-candidate Linux packages both pass native PTY/watcher/MCP/shutdown
+smoke; the local adapter is absent from the packaged app. An isolated release
+preparation using npm 12.0.2 also succeeds, including its real lock-only refresh
+with the local dependency. That probe changes only its temporary copy; this
+repository's Desktop version and published Shell pin stay 0.4.1 and 0.9.1.
+Fresh cold review found no issues. On `fb792ed`, Linux CI passed all 353 tests
+and both packages; Windows passed both package checks (including crash-tree
+ownership), the zero-finding audit, and signatures. Its only failure was a new
+test assuming Linux's `ENOTDIR` result for a descendant of a file; Windows
+treats that path as missing under forced removal. The test now compares the
+adapter with the native filesystem on each host, and a separate injected-error
+case verifies unchanged error forwarding and exactly one callback on every OS.
+No adapter or product code changes are needed. Native CI is rerun before the
+PR is marked ready.
+
 ## Patch release 0.4.1 — authorized 2026-09-09
 
 Kyle authorized publishing the reviewed dependency fix with Shell 0.9.1.

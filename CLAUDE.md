@@ -52,12 +52,26 @@ destroys that and creates a second thing to keep in sync.
 
 ## Dependencies
 
-Five direct packages, each exact: runtime `mirafold` and `electron-updater`;
-development `electron`, `electron-builder`, and `@noble/hashes`.
-`@noble/hashes` is the same already-installed version electron-builder uses;
-the read-only release gate imports it directly to reproduce builder blockmap
-digests, while it is absent from the packaged application. Every direct package
-carries a real justification.
+Seven exact registry packages: runtime `mirafold` and `electron-updater`;
+development `electron`, `electron-builder`, `@noble/hashes`, `ws`, and
+`@modelcontextprotocol/sdk`. The last two are test clients for WebSocket and
+render-tool protocol checks; they resolve from the test installation and are
+not added to the packaged app. Do not borrow Shell's transitive dependencies.
+The read-only release gate imports `@noble/hashes@2.4.0` directly to reproduce
+builder blockmap digests. Builder 26.18.0 also installs its own 1.8.2 copy;
+the functional blockmap checks establish compatibility across those versions.
+The direct development dependency is absent from the packaged application.
+Every direct package carries a real justification.
+
+One additional development dependency, named `rimraf` for npm resolution,
+points to our private `tools/temp-cleanup` package (`@mirafold/temp-cleanup`).
+Only `temp@0.9.4` uses that override. Its literal-path cleanup API delegates to
+Node's built-in `fs.rm`/`fs.rmSync`, preserving callback/synchronous calls and
+Windows retries without the obsolete glob dependency. It has no dependencies
+or install scripts and is not packaged with the app. Keep the source files
+available in isolated lock-refresh and candidate-build directories through
+`stageTempCleanup`; do not turn this into a general replacement for rimraf.
+Remove it when the builder no longer includes `temp@0.9.4`.
 
 A new dependency must earn its place. Prefer writing a small thing ourselves
 when it's a sliver of convenience with no security-sensitive surface —
@@ -82,10 +96,9 @@ Before calling a packaging change done:
 
 ## The size question, already settled
 
-The app is ~300 MB because the Claude and Codex SDKs each bundle a full agent
-binary. That is not waste and not a packaging mistake — it is what lets the app
-work without a separately installed CLI. It cannot be trimmed from this repo
-without changing upstream. Don't re-derive this.
+The app includes Electron and Shell's platform-specific Claude Agent SDK
+executable. Shell resolves Codex from the user's installation. Changes to
+which agent executables ship with Shell belong upstream.
 
 ## Signing
 
