@@ -8,6 +8,29 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const requireBuilder = createRequire(require.resolve("app-builder-lib"));
 
+test("the builder uses a patched development-only plist and round-trips property lists", async (t) => {
+  const lock = require("../package-lock.json");
+  const records = Object.entries(lock.packages).filter(([name]) => name.endsWith("node_modules/plist"));
+  const project = path.dirname(require.resolve("../package-lock.json"));
+  const entry = requireBuilder.resolve("plist");
+  const installed = records.find(([name]) => entry.startsWith(path.join(project, name) + path.sep));
+  assert.ok(installed, "builder resolved plist outside the locked installation");
+  assert.equal(require(path.join(project, installed[0], "package.json")).version, installed[1].version);
+  for (const [name, record] of records) {
+    assert.equal(record.dev, true, name);
+    assert.equal(record.version, "5.2.2", name);
+  }
+
+  // Exercise the builder's CommonJS imports across the change to an ESM package.
+  const { savePlistFile, parsePlistFile } = require("app-builder-lib/out/util/plist");
+  const root = mkdtempSync(path.join(tmpdir(), "mirafold-plist-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "Info.plist");
+  const data = { name: "A & B", settings: { enabled: false, values: [0, 1, "two"] } };
+  await savePlistFile(file, data);
+  assert.deepEqual(await parsePlistFile(file), data);
+});
+
 test("patched archive libraries retain the builder's create/read/extract APIs", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "mirafold-build-dependencies-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

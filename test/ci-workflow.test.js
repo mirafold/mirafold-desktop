@@ -22,7 +22,13 @@ test("CI is read-only and leaves no checkout credential for dependency code", ()
   assert.match(workflow, /permissions:\s*\n\s+contents: read/);
   assert.doesNotMatch(workflow, /contents: write/);
   assert.doesNotMatch(workflow, /id-token: write/);
-  assert.match(workflow, /persist-credentials: false/);
+  // A second checkout can mask missing protection on the first one.
+  const checkouts = workflow.split(/^      - /m)
+    .filter((step) => /(?:^|\n\s*)uses: actions\/checkout@/.test(step));
+  assert.equal(checkouts.length, 2);
+  for (const step of checkouts) {
+    assert.match(step, /^          persist-credentials: false$/m);
+  }
 });
 
 test("both CI platforms use the exact toolchain and verify dependencies before tests", () => {

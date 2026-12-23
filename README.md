@@ -16,11 +16,12 @@ warns on it, and it has not yet had the real-machine testing Linux has.
 until the project can carry Apple's signing and notarization requirements
 (see *Signing status* below).
 
-**What you need:** a coding agent the bundled Mirafold Shell can use — today
-that means a local Codex/ChatGPT login, or an API key already present in your
-normal environment. The app has no credential-entry screen and never asks you
-to send credentials anywhere; if no live agent path is available, demo mode
-shows the interface with scripted replies.
+**What you need** depends on the agent. For Codex, install the Codex CLI
+separately and make the `codex` command available to Desktop. A ChatGPT
+login alone does not install it. Shell can use the installed CLI with your
+local Codex login or an API key in your environment. Desktop does not ask
+you to enter or send it your agent credentials. If no live agent is
+available, demo mode shows the interface with scripted replies.
 
 ## Install on Ubuntu with APT
 
@@ -306,11 +307,11 @@ artifacts.
 
 Publication is gated on the repository Actions variable
 `MIRAFOLD_AUTOMATED_RELEASES`, which must equal the literal value `enabled`
-before the write job can run. It was enabled on 2026-08-30 and disabled during
-Phase 13's release-control review on 2026-09-07. Keep it `disabled` through
-candidate acceptance and until the reviewed release writer reaches `main`
-and its live behavior is verified. Setting it to `disabled` stops future
-publication; an already published release stays published.
+before the write job can run. After the September 2026 release-control review,
+the automation resumed on September 17 and published
+[Desktop 0.4.2 with Shell 0.10.0](https://github.com/mirafold/mirafold-desktop/actions/runs/35173149078).
+Check the variable in GitHub before a release. Setting it to `disabled`
+stops future automatic publication. Existing releases stay published.
 
 `npm run update:probe:linux OLD_APPIMAGE NEW_RELEASE_DIR` is the local-only,
 disposable proof of the real Linux update paths. It serves a freshly built
@@ -379,11 +380,9 @@ CI does this on a `windows-latest` runner.
 
 ### Why the app is large
 
-The Claude and Codex SDKs each bundle a complete agent binary (~260 MB and
-~280 MB). They are what make the app work without a separately installed CLI,
-and they cannot be dropped without changing the upstream `mirafold` package.
-That is the whole of the download size; the app's own code is a few hundred
-kilobytes.
+The download includes Electron, Shell, and the platform-specific executable
+from the Claude Agent SDK. Shell uses a separately installed Codex CLI for
+Codex sessions.
 
 ### Native modules need no rebuild
 

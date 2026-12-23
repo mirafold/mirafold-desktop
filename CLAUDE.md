@@ -96,10 +96,9 @@ Before calling a packaging change done:
 
 ## The size question, already settled
 
-The app is ~300 MB because the Claude and Codex SDKs each bundle a full agent
-binary. That is not waste and not a packaging mistake — it is what lets the app
-work without a separately installed CLI. It cannot be trimmed from this repo
-without changing upstream. Don't re-derive this.
+The app includes Electron and Shell's platform-specific Claude Agent SDK
+executable. Shell resolves Codex from the user's installation. Changes to
+which agent executables ship with Shell belong upstream.
 
 ## Signing
 
