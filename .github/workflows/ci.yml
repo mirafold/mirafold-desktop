@@ -87,14 +87,14 @@ jobs:
           node node_modules/electron-builder/cli.js --${{ matrix.name == 'windows' && 'win' || 'linux' }} --dir --publish never
           node scripts/packaged-smoke.mjs ${{ matrix.name }} dist
 
-      # Compatibility with the already-merged Shell maintenance artifact.
+      # Compatibility with the merged Shell candidate through PR #136.
       # This is a fixed reviewed commit, not a floating branch or PR input.
       # It neither changes the committed npm pin nor publishes a package.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         with:
           repository: mirafold/mirafold
-          ref: c2d292a5e48224cbbe4a3548f43254bc161546d2
+          ref: 48175190f4bbf439d26105b3398a219d2ccb0334
           path: .shell-candidate
           persist-credentials: false
       - name: Package and smoke-check the merged Shell candidate

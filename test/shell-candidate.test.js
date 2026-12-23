@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 import path from "node:path";
-import { copyAllowed, packedShellFilename, validateInstalledCandidate } from "../scripts/check-shell-candidate.mjs";
+import { copyAllowed, packedShellFilename, validateInstalledCandidate, verifyCandidateEntries } from "../scripts/check-shell-candidate.mjs";
 
 test("candidate copies reject every dotenv family and local artifacts by name", () => {
   for (const name of [".env", "service.env", ".env.local", "service.env.production", ".git", "node_modules", "dist", "decks"]) {
@@ -35,4 +37,26 @@ test("candidate identity rejects an unrelated archive that leaves the old Shell 
   }
   assert.throws(() => validateInstalledCandidate(manifest("file:../candidate.tgz"), { name: "unrelated" }, desktop, archive),
     /supplied candidate archive/);
+});
+
+test("a packaged Shell with the same version must match all three candidate entry points", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "mirafold-candidate-entries-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const candidate = path.join(root, "candidate");
+  const app = path.join(root, "app");
+  const packaged = path.join(app, "node_modules", "mirafold");
+  const entries = ["dist/index.html", "dist-server/index.js", "dist-server/render-mcp.js"];
+  for (const dir of [candidate, packaged]) {
+    for (const entry of entries) {
+      mkdirSync(path.dirname(path.join(dir, entry)), { recursive: true });
+      writeFileSync(path.join(dir, entry), entry);
+    }
+    writeFileSync(path.join(dir, "package.json"), '{"name":"mirafold","version":"0.10.0"}');
+  }
+  verifyCandidateEntries(candidate, app);
+  for (const entry of entries) {
+    writeFileSync(path.join(packaged, entry), "other build");
+    assert.throws(() => verifyCandidateEntries(candidate, app), { message: `packaged Shell differs from the candidate at ${entry}` });
+    writeFileSync(path.join(packaged, entry), entry);
+  }
 });

@@ -90,7 +90,6 @@ const MCP_CHILD_PROBE = String.raw`
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createRequire } = require("node:module");
 const { pathToFileURL } = require("node:url");
 
 const app = process.env.MIRAFOLD_PACKAGED_APP;

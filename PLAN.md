@@ -4,6 +4,33 @@ Started 2026-08-02. The goal is a download other people can install and run on
 the supported platforms, with the unsigned direct-download boundary stated
 accurately.
 
+## Shell intake readiness — 2026-12-22
+
+Desktop production `23567ca` pins Shell 0.10.0 at Desktop 0.4.2. Staging
+`3842eb1` contains the package-test fixes in PR #97 but predates the version
+sync. Replaying release preparation against npm 0.10.0 reconciled the two
+versions and the Shell registry record while preserving the staging updates.
+The release automation runs on `main`. Keep the distinction between staging
+verification and a production release when planning the next Shell publish.
+
+The production Linux package smoke passed with the published Shell and
+failed to find `ws` with the unmodified archive from Shell `4817519`. The
+staged smoke passed against both of those same packages. The two builds
+share a version number, so candidate checks now compare the browser HTML,
+daemon and render server entry files before launching the package. Source
+checks compare against the build directory, archive checks against the
+installed archive. CI checks out the fixed Shell commit on both platforms.
+
+The production lock with the candidate had 15 npm audit findings. On
+staging the seven affected entries all traced to the build-only `plist`
+dependency ([GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp)).
+The override selects 5.2.2 for affected ranges. It uses the existing
+`xmlbuilder` and a newer `@xmldom/xmldom`, drops `base64-js` and adds no
+runtime dependency. The builder round-trip test exercises its CommonJS
+reader and writer. Both the published-pin and local candidate locks passed
+the moderate-level audit without exceptions. Each CI checkout is checked
+individually after a test mutation showed one could mask the other.
+
 ## Security and package-test maintenance — December 2026
 
 Branch `fix/desktop-test-dependencies-2026-12-19` starts at `next` commit

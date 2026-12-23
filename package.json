@@ -2,7 +2,7 @@
   "name": "mirafold-desktop",
   "productName": "Mirafold",
   "desktopName": "mirafold.desktop",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Mirafold as a desktop app — no terminal, no Node, no npm.",
   "license": "MIT",
@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.11",
-    "mirafold": "0.9.1"
+    "mirafold": "0.10.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
@@ -46,6 +46,7 @@
   "overrides": {
     "@electron/asar": "4.3.4",
     "minimatch@>=7 <11.0.8": "11.0.19",
+    "plist@<5.0.1": "5.2.2",
     "semver@>=7 <7.8.6": "7.8.6",
     "tar": "8.1.10",
     "temp@0.9.4": {

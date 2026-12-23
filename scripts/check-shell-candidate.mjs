@@ -37,6 +37,17 @@ export function validateInstalledCandidate(metadata, shellMetadata, desktop, tar
   }
 }
 
+// A pre-release build can still have the published version number. Compare
+// the browser, daemon and render server entry points before executing the app.
+export function verifyCandidateEntries(candidate, appDirectory) {
+  const packaged = path.join(appDirectory, "node_modules", "mirafold");
+  for (const entry of ["dist/index.html", "dist-server/index.js", "dist-server/render-mcp.js"]) {
+    if (!readFileSync(path.join(candidate, entry)).equals(readFileSync(path.join(packaged, entry)))) {
+      throw new Error(`packaged Shell differs from the candidate at ${entry}`);
+    }
+  }
+}
+
 function run(command, args, cwd, capture = false) {
   const result = spawnSync(command, args, {
     cwd, encoding: "utf8", shell: false, windowsHide: true,
@@ -66,8 +77,8 @@ export function checkShellCandidate([platform, input, source]) {
   const temporary = mkdtempSync(path.join(tmpdir(), "mirafold-shell-candidate-"));
   try {
     let tarball = path.resolve(input);
-    if (input === "--source") {
-      const shell = path.join(temporary, "shell");
+    const shell = input === "--source" ? path.join(temporary, "shell") : null;
+    if (shell) {
       cpSync(path.resolve(source), shell, { recursive: true, filter: copyAllowed });
       const yarn = ["exec", "--yes", "--package=yarn@1.22.22", "--", "yarn"];
       npm([...yarn, "install", "--frozen-lockfile", "--ignore-scripts", "--non-interactive"], shell);
@@ -83,7 +94,8 @@ export function checkShellCandidate([platform, input, source]) {
     stageTempCleanup(ROOT, desktop, JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")));
     npm(["install", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", tarball], desktop);
     const metadata = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
-    const shellMetadata = JSON.parse(readFileSync(path.join(desktop, "node_modules", "mirafold", "package.json"), "utf8"));
+    const installedShell = path.join(desktop, "node_modules", "mirafold");
+    const shellMetadata = JSON.parse(readFileSync(path.join(installedShell, "package.json"), "utf8"));
     validateInstalledCandidate(metadata, shellMetadata, desktop, tarball);
     // Keep the packaged manifest a normal exact-version dependency; the tgz
     // path is a test installation detail, never a runtime dependency path.
@@ -91,8 +103,10 @@ export function checkShellCandidate([platform, input, source]) {
     writeFileSync(path.join(desktop, "package.json"), JSON.stringify(metadata, null, 2) + "\n");
     run(process.execPath, [path.join(desktop, "node_modules", "electron-builder", "cli.js"),
       platform === "windows" ? "--win" : "--linux", "--dir", "--publish", "never"], desktop);
+    const paths = packagedPaths(platform, path.join(desktop, "dist"));
+    verifyCandidateEntries(shell ?? installedShell, paths.appDirectory);
     const report = verifyPackagedPaths({
-      platform, ...packagedPaths(platform, path.join(desktop, "dist")),
+      platform, ...paths,
       expectedDesktopVersion: metadata.version,
       expectedShellVersion: shellMetadata.version,
     });
